@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <title>forkindle</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- AMT-AK untuk Kindle (salinan app phone Istigfar + Ilmu). ES5 sahaja, hitam putih, tiada emoji.
+       Fail sekali repo: manifest.json, sw.js, icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
+       dan SuperSayaz.mp3 (audio sama dengan app phone). -->
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="AMT-AK: Modul Transisi Kognitif. Aktivasi Solat.">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="forkindle">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: #fff;
+      color: #000;
+      font-family: Georgia, "Times New Roman", serif;
+      -webkit-text-size-adjust: 100%;
+    }
+    body { padding: 10px 12px; max-width: 480px; margin: 0 auto; }
+    .kad {
+      border: 2px solid #000;
+      border-radius: 18px;
+      padding: 18px 16px;
+      min-height: 96%;
+      display: -webkit-box; display: -webkit-flex; display: flex;
+      -webkit-box-orient: vertical; -webkit-flex-direction: column; flex-direction: column;
+    }
+    .topbar {
+      display: -webkit-box; display: -webkit-flex; display: flex;
+      -webkit-box-align: center; -webkit-align-items: center; align-items: center;
+      -webkit-box-pack: justify; -webkit-justify-content: space-between; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .chip {
+      display: inline-block;
+      padding: 4px 12px;
+      border: 2px solid #000;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: bold;
+    }
+    .topbar-title { font-size: 1.25rem; font-weight: bold; text-align: right; }
+    .topbar-sub { font-size: 0.85rem; text-align: right; }
+    .tengah {
+      margin: auto 0;
+      padding: 10px 0;
+    }
+    .kotak {
+      border: 3px solid #000;
+      border-radius: 14px;
+      padding: 24px 18px;
+    }
+    .kepala { font-size: 0.8rem; font-weight: bold; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 8px; }
+    .garis { height: 2px; background: #000; margin-bottom: 14px; }
+    .baris { font-size: 0.85rem; margin-bottom: 6px; }
+    #amt-status {
+      font-size: 0.95rem;
+      font-weight: bold;
+      border: 2px solid #000;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 14px 0 20px;
+      text-align: center;
+    }
+    #amt-status.main { background: #000; color: #fff; }
+    #amt-status.siap { border-width: 4px; border-style: double; }
+    .btn {
+      display: block;
+      width: 100%;
+      border: 2px solid #000;
+      border-radius: 999px;
+      padding: 14px 14px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      background: #fff;
+      color: #000;
+      margin-bottom: 12px;
+    }
+    .btn-hitam { background: #000; color: #fff; }
+    #toast-notification {
+      display: none;
+      position: fixed;
+      left: 12px; right: 12px; bottom: 18px;
+      border: 2px solid #000;
+      border-radius: 12px;
+      background: #fff;
+      color: #000;
+      padding: 12px;
+      font-size: 0.9rem;
+      font-weight: bold;
+      text-align: center;
+      z-index: 9999;
+    }
+    #toast-notification.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="kad">
+    <div class="topbar">
+      <span class="chip">forkindle</span>
+      <div>
+        <div class="topbar-title">AMT-AK</div>
+        <div class="topbar-sub">Modul Transisi Kognitif</div>
+      </div>
+    </div>
+
+    <div class="tengah">
+      <div class="kotak">
+        <div class="kepala">AMT-AK</div>
+        <div class="garis"></div>
+        <div class="baris">Modul Transisi Kognitif: Durasi Audio ke Output Produktif</div>
+        <div class="baris">Input Audio Diskret: SuperSayaz.mp3</div>
+        <div id="amt-status">Sistem Sedia (Inisialisasi)</div>
+
+        <button id="btn-amt-start" class="btn btn-hitam" type="button">MULA AKTIVASI STREAM</button>
+        <button id="btn-amt-stop" class="btn" type="button">HENTI INTERUPSI</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast-notification"></div>
+
+  <script>
+    // AMT-AK (sama seperti app phone). ES5 sahaja.
+    var MESEJ_TIADA_AUDIO = 'Fail SuperSayaz.mp3 tiada. Muat naik fail itu ke repo yang sama.';
+    var amtStatus = document.getElementById('amt-status');
+    var toastNotification = document.getElementById('toast-notification');
+    var toastTimeout = null;
+    var amtAudio = null;
+
+    function showToast(message, duration) {
+      if (duration === undefined) duration = 3500;
+      toastNotification.textContent = message;
+      toastNotification.className = 'show';
+      if (toastTimeout) clearTimeout(toastTimeout);
+      if (duration > 0) toastTimeout = setTimeout(function () { toastNotification.className = ''; }, duration);
+    }
+
+    function setStatus(teks, keadaan) {
+      amtStatus.textContent = teks;
+      amtStatus.className = keadaan || '';
+    }
+
+    function audioRosak() {
+      return !!(amtAudio && amtAudio.error && (amtAudio.error.code === 2 || amtAudio.error.code === 4));
+    }
+
+    function tandaAudioRosak() {
+      setStatus(MESEJ_TIADA_AUDIO, '');
+      showToast(MESEJ_TIADA_AUDIO);
+    }
+
+    try {
+      amtAudio = new Audio('SuperSayaz.mp3');
+      amtAudio.preload = 'auto';
+      amtAudio.addEventListener('ended', function () { setStatus('Selesai — Pergi Solat!', 'siap'); });
+      amtAudio.addEventListener('error', function () { if (audioRosak()) tandaAudioRosak(); });
+    } catch (e) {
+      amtAudio = null;
+    }
+
+    document.getElementById('btn-amt-start').addEventListener('click', function () {
+      if (!amtAudio) { showToast('Peranti ini tidak boleh memainkan audio.'); return; }
+      try { amtAudio.currentTime = 0; } catch (e) {}
+      var janji = amtAudio.play();
+      if (janji && typeof janji.then === 'function') {
+        janji.then(null, function () {
+          if (audioRosak()) tandaAudioRosak();
+          else showToast('Sila berinteraksi dengan skrin dahulu.');
+        });
+      }
+      setStatus('Stream Aktif — Sedang Bermain...', 'main');
+    });
+
+    document.getElementById('btn-amt-stop').addEventListener('click', function () {
+      if (amtAudio) {
+        amtAudio.pause();
+        try { amtAudio.currentTime = 0; } catch (e) {}
+      }
+      setStatus('Stream Dihenti', '');
+    });
+
+    // Nama dan logo pada skrin kunci semasa audio dimainkan (jika peranti menyokong)
+    if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: 'AMT-AK',
+        artist: 'Aktivasi Solat',
+        album: 'forkindle',
+        artwork: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }
+        ]
+      });
+    }
+
+    // PWA: daftar service worker. Peranti tanpa service worker (seperti Kindle) abaikan blok ini.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js')['catch'](function (e) { if (window.console) console.warn('Service worker gagal didaftar:', e); });
+      });
+    }
+  </script>
+</body>
+</html>
